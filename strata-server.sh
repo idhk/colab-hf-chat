@@ -57,7 +57,7 @@ prefetch_strata_aria2() {
 echo "正在通过 aria2c（16 并发）预下载 Qwen4-35B-A3B 模型文件…"
 prefetch_strata_aria2 || echo "aria2c 预下载未完成，将由 Strata 内置下载器继续。" >&2
 
-export STRATA_FEED=https://github.com/Niko1221/Strata/releases/download/v0.2.32
+export STRATA_FEED=https://github.com/Niko1221/Strata/releases/download/v0.2.40
 # Allow Strata to mlock the 10.7 GiB PLE table in RAM when permitted, preventing
 # page-cache eviction during expert-arena loading (cold PLE drops decode to ~27 tok/s).
 ulimit -l unlimited 2>/dev/null || true
@@ -96,11 +96,13 @@ PY
 }
 
 strata="$HOME/.local/bin/strata"
+echo "正在下载 Qwen4 DFlash 2 草稿模型…"
+"$strata" drafting fetch --data-dir "$data_dir" --family qwen4-35b-a3b --model ud-iq4_xs --mode dflash2
 if [[ "$is_sc117" == 1 ]]; then
   echo "正在初始化 Strata 引擎与共享组件…"
   "$strata" launch --family qwen4-35b-a3b --model ud-iq4_xs \
     --data-dir "$data_dir" \
-    --context "$context" --kv "$kv" --vision cpu --mtp on --parallel 1 --effort off \
+    --context "$context" --kv "$kv" --vision cpu --drafting dflash2 --parallel 1 --effort off \
     --tune skip --access local --port 8001 --no-tui --yes
   "$strata" launch --stop || true
   sleep 2
@@ -128,7 +130,7 @@ fi
 evict_and_warm_ple 0
 "$strata" launch --family qwen4-35b-a3b --model ud-iq4_xs \
   --data-dir "$data_dir" \
-  --context "$context" --kv "$kv" --vision cpu --mtp on --parallel 1 --effort off \
+  --context "$context" --kv "$kv" --vision cpu --drafting dflash2 --parallel 1 --effort off \
   --tune skip --access local --port 8000 --no-tui --yes
 evict_and_warm_ple 1
 

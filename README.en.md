@@ -24,7 +24,7 @@ colab-hf-chat
 ```
 
 1. On first run, follow the prompt to authorize Colab CLI with your Google account.
-2. Press Enter at the model, backend, context length, GPU, and port prompts to use Strata v0.2.32 (unified main engine `0.1.81` + 2026-12-07 MTP + automatic 100% PLE RAM cache warming), `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF:UD-IQ4_XS` (default uncensored build), 256K context (262,144 tokens, `q4_0` KV; enter `1` for 32K), an L4 GPU, and local port `8000`. Enter `2` for the official `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`, or `3` for `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF:Q4_K_M` (uncensored `llama.cpp`, faster cold start).
+2. Press Enter at the model, backend, context length, GPU, and port prompts to use Strata v0.2.40 (Control/Terminal `0.1.92`, Qwen4 CUDA engine `0.1.89` + DFlash 2 drafter + automatic 100% PLE RAM cache warming), `SC117/Qwen4-35B-A3B-abliterated-UD-GGUF:UD-IQ4_XS` (default uncensored build), 256K context (262,144 tokens, `q4_0` KV; enter `1` for 32K), an L4 GPU, and local port `8000`. Enter `2` for the official `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`, or `3` for `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF:Q4_K_M` (uncensored `llama.cpp`, faster cold start).
 3. Once **API 已就绪** (API Ready) appears, set your OpenAI-compatible client's Base URL to `http://127.0.0.1:8000/v1` and the model to the API model ID shown in the terminal. If your client requires an API key, enter `local`.
 4. Press **Ctrl+C** when finished to release the GPU session.
 
@@ -77,6 +77,30 @@ colab-hf-chat usage
 
 Displays remaining CU, current hourly burn rate, and active session count without allocating a GPU.
 
+## Allocate a Colab L4 from the Web UI
+
+`colab-hf-chat` allocates GPUs through the Colab CLI with `colab new --gpu L4`. If the CLI returns HTTP 503, use the **same Google account** to request an L4 in the Colab web UI. The web path and the CLI path are separate: a successful web allocation creates an L4 session on the account, while the current CLI launcher still calls `colab new` again.
+
+Approach: when CLI allocation fails, switch to the web UI; keep the notebook connected after the L4 is assigned; confirm the GPU with `nvidia-smi` in the notebook and `colab sessions` on the local machine.
+
+Web path:
+
+1. Open [https://colab.research.google.com/](https://colab.research.google.com/) and sign in with the same Google account used by the Colab CLI.
+2. Open an existing notebook, or create a new one.
+3. Use **Runtime → Change runtime type**. The Chinese UI path is **代码执行程序 → 更改运行时类型**.
+4. Under **Hardware accelerator**, choose **L4 GPU**, leave the runtime version at the default, then click **Save**.
+5. If Colab asks to connect, click **Connect** in the top-right corner. Wait until the status shows **Connected** and **L4**.
+6. Run this in a code cell and confirm the output includes `NVIDIA L4`:
+
+```python
+!nvidia-smi
+```
+
+7. On the local machine, run `colab sessions`. A web-created session usually appears as `[?] <endpoint> | Hardware: L4 | Shape: Standard | Variant: GPU`.
+8. Keep that notebook page connected. **Disconnect and delete runtime** releases the L4.
+
+After a successful allocation, the L4 is running on the Colab account. The current `colab-hf-chat` launcher does not automatically take over a web session; it still allocates a GPU again.
+
 This project is an independent CLI that uses [Google Colab CLI](https://github.com/googlecolab/google-colab-cli) to manage runtimes, with inference engines powered by [Strata](https://github.com/Niko1221/Strata), [llama.cpp](https://github.com/ggml-org/llama.cpp), and [vLLM](https://docs.vllm.ai/).
 
 ## GGUF Models
@@ -90,7 +114,7 @@ Other custom GGUF models launch via vLLM's GGUF plugin, where you can provide th
 
 ## Running Qwen4-35B-A3B on a Single L4
 
-The default Strata v0.2.32 setup (unified main engine `0.1.81`, 2026-12-07 MTP weights; automatically evicts stale file page caches and warms 100% of the `11.52 GB` PLE table into RAM after launch to avoid SSD page faults when Colab disallows `mlock`) uses a 262,144-token (256K) context, concurrency 1, 4-bit (`q4_0`) KV cache, CPU vision, MTP, and reasoning disabled (choose `1` in the wizard or set `COLAB_HF_MAX_MODEL_LEN=32768` for 32K + `int8` KV). Both the model and inference engine are installed on the Colab instance. Strata's API model ID is `qwen4-35b-a3b-ud-iq4_xs`.
+The default Strata v0.2.40 setup (Control/Terminal `0.1.92`, Qwen4 CUDA engine `0.1.89`; downloads the DFlash 2 drafter before launch and starts with `--drafting dflash2`; automatically evicts stale file page caches and warms 100% of the `11.52 GB` PLE table into RAM after launch to avoid SSD page faults when Colab disallows `mlock`) uses a 262,144-token (256K) context, concurrency 1, 4-bit (`q4_0`) KV cache, CPU vision, DFlash 2, and reasoning disabled (choose `1` in the wizard or set `COLAB_HF_MAX_MODEL_LEN=32768` for 32K + `int8` KV). Both the model and inference engine are installed on the Colab instance. Strata's API model ID is `qwen4-35b-a3b-ud-iq4_xs`. Main weights stay pinned to the Unsloth 2026-12-07 revision `252c8a4e`; the DFlash 2 pack comes from `RadixArk/Qwen4-35B-A3B-Dflash2`. If the pack is missing, Strata falls back to MTP, so `strata-server.sh` runs `strata drafting fetch --mode dflash2` first.
 
 You can launch directly from the source directory or preselect `llama.cpp` via an environment variable:
 
@@ -111,21 +135,21 @@ COLAB_HF_MAX_MODEL_LEN=32768 colab-hf-chat
 
 Tested on the same L4 GPU (23,034 MiB visible VRAM) and request set, comparing each route at its verified **maximum context length**. All benchmarks ran with reasoning disabled and a 256-token output limit for both generation tests; generated code was used for speed measurement and not executed.
 
-| Metric | Strata v0.2.32 (SC117 New MTP + 100% PLE RAM, **256K**) | llama.cpp b12973 (SC117 New MTP, **128K**) | Strata v0.2.28 (SC117 Old MTP, **256K**) | llama.cpp (dealignai Q4_K_M, **32K**) |
+| Metric | Strata v0.2.40 (SC117 DFlash 2 + 100% PLE RAM, **256K**) | llama.cpp b12973 (SC117 New MTP, **128K**) | Strata v0.2.28 (SC117 Old MTP, **256K**) | llama.cpp (dealignai Q4_K_M, **32K**) |
 | --- | ---: | ---: | ---: | ---: |
 | Context / KV cache | **256K** (`q4_0` KV) | 128K (`q4_0` KV) | 256K (`q4_0` KV) | 32K (`q8_0` KV) |
-| Chinese generation (256 tok, unseen) | **98.5 tok/s** (warm 107.3) | 66.9 tok/s | 63.2 tok/s | 49.3 tok/s |
-| Python code generation (256 tok, unseen) | **110.8 tok/s** | 73.6 tok/s | 72.9 tok/s | 50.1 tok/s |
-| Short prompt prefill | **0.24 s** | ~1.33 s | ~1.24 s | ~1.31 s |
-| Red image recognition (CPU vision) | Correct, 1.92 s | Correct, 1.43 s | Correct, 1.90 s | Correct, 1.44 s |
-| Long-context needle test | **216,272 tok** / 100.86 s (2,243.3 tok/s, hit) | 114,475 tok / 59.93 s (1,996.5 tok/s, hit) | 228,875 tok / 101.94 s (2,311.3 tok/s, hit) | — |
+| Chinese generation (256 tok, unseen) | **97.9 tok/s** (warm 98.2) | 66.9 tok/s | 63.2 tok/s | 49.3 tok/s |
+| Python code generation (256 tok, unseen) | **151.4 tok/s** | 73.6 tok/s | 72.9 tok/s | 50.1 tok/s |
+| Short prompt prefill | **0.19 s** | ~1.33 s | ~1.24 s | ~1.31 s |
+| Red image recognition (CPU vision) | **Correct, 0.68 s** | Correct, 1.43 s | Correct, 1.90 s | Correct, 1.44 s |
+| Long-context needle test | **215,047 tok** / 82.95 s (2,603.6 tok/s, hit) | 114,475 tok / 59.93 s (1,996.5 tok/s, hit) | 228,875 tok / 101.94 s (2,311.3 tok/s, hit) | — |
 
-- **Strata v0.2.32 256K**: `21,606 / 23,034 MiB` VRAM after launch, pinned to the official 2026-12-07 MTP revision (`252c8a4e`); because Colab containers disallow `mlock`, `strata-server.sh` automatically evicts unrelated file caches (`POSIX_FADV_DONTNEED`) and pre-warms 100% of the `11.52 GB` PLE table into RAM (~15 s), boosting brand-new unseen prompts from `26.5 / 28.5 tok/s` to **98.5 / 110.8 tok/s**.
+- **Strata v0.2.40 256K**: `21,646 / 23,034 MiB` VRAM after launch, Qwen4 CUDA engine `0.1.89`, default DFlash 2 drafter (`--draft dflash2`); main weights stay pinned to the Unsloth 2026-12-07 revision (`252c8a4e`). Because Colab containers disallow `mlock`, `strata-server.sh` automatically evicts unrelated file caches (`POSIX_FADV_DONTNEED`) and pre-warms 100% of the `11.52 GB` PLE table into RAM, so brand-new unseen prompts reach **97.9 / 151.4 tok/s**. On the same L4, the previous Strata v0.2.40 MTP run measured Chinese 90.4 / 90.6 tok/s and Python 115.4 tok/s; DFlash 2 helps Python generation more. The long-context needle test remains prefill-bound and takes about the same time as MTP. The L4 keeps 29 `sm_89` speed switches on by default.
 - **llama.cpp b12973 128K**: verified across two runs with ~3 min cold start (`q4_0` KV + CPU vision + Flash Attention enabled automatically).
 - **Official `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`**: also verified on Strata 256K (`q4_0` KV) with **242,052 input tokens** (`122.5 s` end-to-end, exact needle hit). Full-VRAM 256K `int8` KV and the original post's RTX 3090 peak throughput were not tested on Colab L4.
 
 ### Colab Connection Issues
 
-- If Colab returns HTTP 503 during GPU allocation, the CLI reports that Colab is temporarily unavailable; retry launching the CLI later.
+- If Colab returns HTTP 503 during GPU allocation, the CLI reports that Colab is temporarily unavailable. Retry the CLI later, or follow **Allocate a Colab L4 from the Web UI** above and change the runtime type with the same account.
 - If a Colab runtime does not expose `/colab/ssh` (HTTP 404), the CLI **automatically falls back to its built-in Jupyter proxy channel (no SSH required)** with full SSE streaming support. You can also force this transport with `COLAB_HF_TRANSPORT=jupyter colab-hf-chat`.
 - If `colab ssh` returns HTTP 403 after allocation succeeds, check whether your local Colab CLI includes the SSH handshake fix, which preserves existing account authorization and SSH key verification. [Upstream fix PR](https://github.com/googlecolab/google-colab-cli/pull/325)

@@ -24,7 +24,7 @@ colab-hf-chat
 ```
 
 1. 首次使用时，按提示用自己的 Google 账号授权 Colab CLI。
-2. 在模型、后端、上下文长度、GPU 和端口提示处直接回车，默认使用 Strata v0.2.32（统一主引擎 `0.1.81` + 2026-12-07 新版 MTP + 启动后自动 100% 预热 PLE 词表至内存）、`SC117/Qwen4-35B-A3B-abliterated-UD-GGUF:UD-IQ4_XS`（无审查版）、256K（262,144 tokens，q4_0 KV，输入 `1` 可选 32K）、L4 和本地端口 `8000`；模型提示处输入 `2` 可选官方原版 `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`，输入 `3` 可选 `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF:Q4_K_M`（无审查、`llama.cpp`，冷启动更快）。
+2. 在模型、后端、上下文长度、GPU 和端口提示处直接回车，默认使用 Strata v0.2.40（Control/Terminal `0.1.92`，Qwen4 CUDA 引擎 `0.1.89` + DFlash 2 草稿模型 + 启动后自动 100% 预热 PLE 词表至内存）、`SC117/Qwen4-35B-A3B-abliterated-UD-GGUF:UD-IQ4_XS`（无审查版）、256K（262,144 tokens，q4_0 KV，输入 `1` 可选 32K）、L4 和本地端口 `8000`；模型提示处输入 `2` 可选官方原版 `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`，输入 `3` 可选 `dealignai/Qwen4-35B-A3B-UNCENSORED-GGUF:Q4_K_M`（无审查、`llama.cpp`，冷启动更快）。
 3. 看到 **API 已就绪** 后，将 OpenAI 兼容客户端的 Base URL 设为 `http://127.0.0.1:8000/v1`，模型填终端显示的 API 模型 ID。若客户端要求 API Key，可填 `local`。
 4. 使用结束后按 **Ctrl+C** 释放 GPU 会话。
 
@@ -77,6 +77,30 @@ colab-hf-chat usage
 
 显示剩余 CU、当前每小时消耗和活跃会话数。此命令不申请 GPU。
 
+## 网页申请 Colab L4
+
+`colab-hf-chat` 默认通过 Colab CLI 执行 `colab new --gpu L4`。CLI 返回 HTTP 503 时，可用**同一个 Google 账号**在 Colab 网页申请 L4。网页通道和 CLI 通道分开：网页申请成功后，账号下会出现 L4 会话，但当前 CLI 启动仍会再走一遍 `colab new`。
+
+操作思路：CLI 申请失败时改走网页；网页拿到 L4 后保持笔记本连接；用页面里的 `nvidia-smi` 和本机 `colab sessions` 确认卡已经到位。
+
+网页路径：
+
+1. 打开 [https://colab.research.google.com/](https://colab.research.google.com/)，登录与 Colab CLI 相同的 Google 账号。
+2. 打开已有笔记本，或新建一个笔记本。
+3. 顶部菜单进入 **代码执行程序 → 更改运行时类型**。英文界面是 **Runtime → Change runtime type**。
+4. 在 **硬件加速器** 中选择 **L4 GPU**，运行时版本保持默认，然后点 **保存**。
+5. 如页面提示连接，点右上角 **连接**。等到状态变为 **已连接**，并显示 **L4**。
+6. 在代码单元格运行下面这段，确认输出里有 `NVIDIA L4`：
+
+```python
+!nvidia-smi
+```
+
+7. 本机执行 `colab sessions`。网页申请的会话通常显示为 `[?] <endpoint> | Hardware: L4 | Shape: Standard | Variant: GPU`。
+8. 保持该笔记本页面处于连接状态。点 **断开连接并删除运行时** 会释放这张 L4。
+
+申请成功后，这张 L4 已在 Colab 账号下运行。当前 `colab-hf-chat` 还不会自动接管网页会话；它仍会重新申请 GPU。
+
 本项目是独立 CLI，使用 [Google Colab CLI](https://github.com/googlecolab/google-colab-cli) 管理运行时，推理引擎支持 [Strata](https://github.com/Niko1221/Strata)、[llama.cpp](https://github.com/ggml-org/llama.cpp) 和 [vLLM](https://docs.vllm.ai/)。
 
 ## GGUF 模型
@@ -90,7 +114,7 @@ GGUF 模型 ID 使用 `owner/model:quant_type` 格式，最新实测通过的 3 
 
 ## 单张 L4 运行 Qwen4-35B-A3B
 
-默认 Strata v0.2.32（统一主引擎 `0.1.81`，内置 2026-12-07 新版 MTP；启动后自动清理无关文件页缓存并将 `11.52 GB` PLE 词表 100% 预热进内存，避免 Colab 容器禁止 `mlock` 导致缺页掉速）使用 262,144 tokens（256K）、单路并发、4-bit（`q4_0`）KV、CPU 视觉、MTP 和关闭思考（交互选 `1` 或设 `COLAB_HF_MAX_MODEL_LEN=32768` 可用 32K + `int8` KV）。模型和推理引擎安装在 Colab 实例上。Strata 的 API 模型 ID 是 `qwen4-35b-a3b-ud-iq4_xs`。
+默认 Strata v0.2.40（Control/Terminal `0.1.92`，Qwen4 CUDA 引擎 `0.1.89`；启动前下载 DFlash 2 草稿模型，并以 `--drafting dflash2` 启动；启动后自动清理无关文件页缓存并将 `11.52 GB` PLE 词表 100% 预热进内存，避免 Colab 容器禁止 `mlock` 导致缺页掉速）使用 262,144 tokens（256K）、单路并发、4-bit（`q4_0`）KV、CPU 视觉、DFlash 2 和关闭思考（交互选 `1` 或设 `COLAB_HF_MAX_MODEL_LEN=32768` 可用 32K + `int8` KV）。模型和推理引擎安装在 Colab 实例上。Strata 的 API 模型 ID 是 `qwen4-35b-a3b-ud-iq4_xs`。主模型权重仍钉在 Unsloth 2026-12-07 修订 `252c8a4e`；DFlash 2 草稿包来自 `RadixArk/Qwen4-35B-A3B-Dflash2`。若草稿包缺失，Strata 会回退到 MTP，因此 `strata-server.sh` 会先执行 `strata drafting fetch --mode dflash2`。
 
 从源码目录可以直接启动，或通过环境变量预选 llama.cpp。
 
@@ -111,21 +135,21 @@ COLAB_HF_MAX_MODEL_LEN=32768 colab-hf-chat
 
 同一张 L4（23,034 MiB 可见显存）、同一组请求，按各路线实测可用的**最大上下文**对比。测试均关闭思考，两项生成测试均设 256 个输出 token 上限；代码用于测速，未执行生成的测试代码。
 
-| 指标 | Strata v0.2.32（SC117 新版 MTP + 100% PLE 常驻，**256K**） | llama.cpp b12973（SC117 新版 MTP，**128K**） | Strata v0.2.28（SC117 旧版 MTP，**256K**） | llama.cpp（dealignai Q4_K_M，**32K**） |
+| 指标 | Strata v0.2.40（SC117 DFlash 2 + 100% PLE 常驻，**256K**） | llama.cpp b12973（SC117 新版 MTP，**128K**） | Strata v0.2.28（SC117 旧版 MTP，**256K**） | llama.cpp（dealignai Q4_K_M，**32K**） |
 | --- | ---: | ---: | ---: | ---: |
 | 上下文 / KV 缓存 | **256K**（`q4_0` KV） | 128K（`q4_0` KV） | 256K（`q4_0` KV） | 32K（`q8_0` KV） |
-| 中文生成（256 tok，全新未见） | **98.5 tok/s**（热词 107.3） | 66.9 tok/s | 63.2 tok/s | 49.3 tok/s |
-| Python 代码生成（256 tok，全新未见） | **110.8 tok/s** | 73.6 tok/s | 72.9 tok/s | 50.1 tok/s |
-| 文本短提示词 prefill | **0.24 秒** | 约 1.33 秒 | 约 1.24 秒 | 约 1.31 秒 |
-| 红色图片识别（CPU 视觉） | 正确，1.92 秒 | 正确，1.43 秒 | 正确，1.90 秒 | 正确，1.44 秒 |
-| 长上下文大海捞针 | **216,272 tok** / 100.86 秒（2,243.3 tok/s，命中） | 114,475 tok / 59.93 秒（1,996.5 tok/s，命中） | 228,875 tok / 101.94 秒（2,311.3 tok/s，命中） | — |
+| 中文生成（256 tok，全新未见） | **97.9 tok/s**（热词 98.2） | 66.9 tok/s | 63.2 tok/s | 49.3 tok/s |
+| Python 代码生成（256 tok，全新未见） | **151.4 tok/s** | 73.6 tok/s | 72.9 tok/s | 50.1 tok/s |
+| 文本短提示词 prefill | **0.19 秒** | 约 1.33 秒 | 约 1.24 秒 | 约 1.31 秒 |
+| 红色图片识别（CPU 视觉） | **正确，0.68 秒** | 正确，1.43 秒 | 正确，1.90 秒 | 正确，1.44 秒 |
+| 长上下文大海捞针 | **215,047 tok** / 82.95 秒（2,603.6 tok/s，命中） | 114,475 tok / 59.93 秒（1,996.5 tok/s，命中） | 228,875 tok / 101.94 秒（2,311.3 tok/s，命中） | — |
 
-- **Strata v0.2.32 256K**：启动显存 `21,606 / 23,034 MiB`，使用官方 2026-12-07 新版 MTP 校验（`252c8a4e`）；Colab 容器默认禁止 `mlock`，脚本启动后会自动释放无关文件页缓存并把 `11.52 GB` PLE 词表 100% 预热进内存（约 15 秒），使全新未见提示词也能直接从冷态 `26.5 / 28.5 tok/s` 提速至 **98.5 / 110.8 tok/s**。
+- **Strata v0.2.40 256K**：启动显存 `21,646 / 23,034 MiB`，Qwen4 CUDA 引擎 `0.1.89`，默认 DFlash 2 草稿（`--draft dflash2`）；主权重仍钉在 Unsloth 2026-12-07 修订 `252c8a4e`。Colab 容器默认禁止 `mlock`，脚本启动后会自动释放无关文件页缓存并把 `11.52 GB` PLE 词表 100% 预热进内存，使全新未见提示词也能直接从冷态达到 **97.9 / 151.4 tok/s**。同一张 L4 上，上一轮 Strata v0.2.40 MTP 实测为中文 90.4 / 90.6 tok/s、Python 115.4 tok/s；DFlash 2 在 Python 生成上提升更明显。长上下文大海捞针仍由 prefill 主导，耗时与 MTP 接近。L4 默认开启 29 项 `sm_89` 加速开关。
 - **llama.cpp b12973 128K**：两轮复测均通过，冷启动约 3 分钟（自动启用 `q4_0` KV + CPU 视觉 + Flash Attention）。
 - **官方原版 `unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS`**：Strata 256K（`q4_0` KV）同样通过大海捞针实测（实际输入 **242,052 tokens**，端到端 `122.5 s` 精准命中）。256K 全显存 `int8` KV 和原帖的 RTX 3090 峰值速度未在 Colab L4 上验证。
 
 ### Colab 连接问题
 
-- Colab 分配 GPU 返回 HTTP 503 时，CLI 会提示「Colab 暂时不可用」，可以稍后重新启动 CLI。
+- Colab 分配 GPU 返回 HTTP 503 时，CLI 会提示「Colab 暂时不可用」。可以稍后重试 CLI，或按上文「网页申请 Colab L4」用同一账号在网页改运行时类型。
 - 如果 Colab 运行时未开放 `/colab/ssh`（返回 HTTP 404），CLI 会**自动切换为内置 Jupyter 代理通道（无需 SSH）**完成启动与本地端口转发（支持完整 SSE 流式输出），无需手动干预；也可通过 `COLAB_HF_TRANSPORT=jupyter colab-hf-chat` 强制使用该通道。
 - 分配成功后如果 `colab ssh` 返回 HTTP 403，检查本机 Colab CLI 是否包含 SSH 握手修复。该修复保留原有的账号授权和 SSH 密钥验证。[上游修复提案](https://github.com/googlecolab/google-colab-cli/pull/325)
